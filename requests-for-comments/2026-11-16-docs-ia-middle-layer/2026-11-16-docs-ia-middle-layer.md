@@ -52,6 +52,10 @@ Agents complete point fixes and small fixes for docs very well. Without clear ru
 - Mapping those claims to docs and book keep this information.
 - Letting other agents easily trace back later whether a claim is still accurate.
 
+Agents are great at fuzzy work but like humans, need strictly enforced processes for completeness and rigor. Tell a headless agent to "improve the docs" and it doesn't know where to start, how to fact-check itself, or when it's good enough to stop. Without a clear goalpost, you can't let it supervise itself.
+
+![Headless agent with no goalpost, fact check, or stop state](images/d0a-headless-agent.png)
+
 We've tried Inkeep. Of course, before it exploded when we introduced Trunk.io merge queues (shoutout to my friends at Trunk), it still had problems.
 
 - We don't know to which commit/version of the monorepo, a piece of docs is accurate.
@@ -64,6 +68,7 @@ A good example of a real miss by Inkeep, because the association of behavior is 
 
 The goal here:
 
+- Give agents a clear goalpost with deterministic bookkeeping and fact-checking tools, so they can supervise themselves and improve docs.
 - More rigorous accounting of docs.
 - Better coverage and accuracy of docs.
 - Catch more docs drift without using Fable on max effort ;)
@@ -82,6 +87,12 @@ Robots need the same thing:
 2. **Docs mapping.** Docs are how we choose to represent a set of facts in writing. Often we introduce structural fillers, choose to present certain facts first, earlier than they may come in the flow, and deliberately put emphasis on certain features while removing others entirely.
 
 ![Core loop: production code produces derived knowledge, which validates docs](images/d1a-core-loop.png)
+
+Deterministic bookkeeping turns doc maintenance into a closed loop an agent can run on its own. We start from code, map behavior as cleanly as we can, and check live docs against that map.
+
+When pieces come back uncovered or unbound, a second agent reviews them to split docs gaps from bookkeeping gaps. Bookkeeping gaps tighten the crawler and scopes, docs gaps become PRs, and both feed back into the score until coverage is good enough.
+
+![Self-supervising bookkeeping loop: map code, check docs, classify gaps into bookkeeping fixes or docs PRs, and re-score until covered](images/d0b-bookkeeping-loop.png)
 
 ### 2.1 Why direct code-to-docs tracing breaks
 
@@ -306,7 +317,7 @@ Concept tags cut across multiple teams and repos. Without strict curation, tags 
 From basic tooling up to the hardest goals, here's what we hope to accomplish:
 
 1. **Tools to help catch holes in docs.** Spot missing surfaces, SDK parity gaps, and direct contradictions against production code before readers hit them.
-2. **Provide docs completeness metrics.** Measure coverage and accuracy across products and surfaces to highlight blind spots (while accepting the metric gaps noted in Section 4.2).
+2. **Give agents a clear goalpost.** Measure coverage and accuracy across products and surfaces, so agents know where to start, what's uncovered, and when coverage is good enough to stop. We accept the metric gaps in Section 4.2.
 3. **Cut agent backtracing on PRs and audits.** Let cheaper models jump straight from a code diff to affected facts and doc lines instead of grepping dozens of files or burning max-effort Fable.
 4. **Catch indirect and async docs drift continuously.** Keep the IA and live docs accurate as code moves, including cross-SDK fan-out and async artifact chains, without periodic full recrawls.
 5. **Compile lean, runnable agent skills from the same layer.** Generate surface-sliced and tag-sliced skills straight from pinned facts without human-docs abstractions, and verify them against live instances.
@@ -346,7 +357,7 @@ A product's IA exposes contradictions, SDK parity gaps, and undocumented workflo
 
 **PoC note:** Surveys crosses unindexed SDK and service boundaries, so these numbers aren't final. Crawling and splitting bugs plus untuned retrieval, extraction, and verification still affect them.
 
-Phase 1 builds the IA across our remaining public products to find gaps and update docs, then measures how well maintenance holds up over time.
+Phase 1 runs that self-supervising loop across our remaining public products. Each pass finds a docs gap to fix or a crawler bookkeeping gap to tighten, and both push the score closer to the goalpost.
 
 If maintenance stays cheap, Phase 2 integrates this data and claim tools into PR checks and Knowledge Writer. If not, the surface inventories, code-pinned claim checks, claim lookup CLI tools, compiled skills, and eval suites still pay off on their own.
 
