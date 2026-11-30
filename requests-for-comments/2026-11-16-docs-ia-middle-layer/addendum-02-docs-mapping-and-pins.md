@@ -26,7 +26,7 @@ The mapper split the 34 pages into 1,206 pieces: 729 non-structural pieces and 4
 | Line coverage (1-hop) | 56% | 25,520 of 45,773 public lines (`72.5%` via procedures) |
 | Excluded code | 17,200 lines | Internal plumbing, types, and migrations |
 
-![PostHog 3000 Docs leaderboard showing Surveys metrics and accuracy bar](images/leaderboard-overview.png)
+![Docs Coverage leaderboard filtered to Surveys, with metrics and accuracy bar](images/leaderboard-overview.png)
 
 **PoC note:** These scorecard numbers and the leaderboard screenshot aren't final. Missing SDK and service indexes, mapping bugs, and untuned extraction and verification still shift these numbers.
 

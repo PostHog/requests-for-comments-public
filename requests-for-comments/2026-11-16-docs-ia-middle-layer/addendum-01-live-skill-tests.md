@@ -8,9 +8,9 @@
 
 We tested whether an agent can use our raw compiled skills to build and verify real Surveys flows on a live PostHog instance.
 
-![Compiled UC-3 one-pager skill in the leaderboard drawer](images/skill-drawer-uc3.png)
+![Compiled conditional-branching skill in the Docs Coverage drawer](images/skill-drawer-uc3.png)
 
-Full compiled skill shown above: [`uc-build-conditional-branching-survey.md`](skills/uc-build-conditional-branching-survey.md) (`5,992` lines, `614` resolved facts). All six raw compiled skill files tested below are attached under [`skills/`](skills/).
+Full compiled skill from the test runs: [`uc-build-conditional-branching-survey.md`](skills/uc-build-conditional-branching-survey.md) (`5,992` lines, `614` resolved facts). All six raw compiled skill files tested below are attached under [`skills/`](skills/).
 
 Five blinded agents ran against a local PostHog devbox. Each agent got only its compiled skill file, with no PostHog source code and no `posthog.com` docs. All five workflows passed end-to-end, and the runs surfaced real gaps in our fact extractor.
 
@@ -88,7 +88,7 @@ The headless Chrome runs also hit PostHog's bot filter and needed `opt_out_usera
 
 ### Reproduction steps
 
-1. Build the Surveys IA and compiled one-pager skills from `docs-ia-crawl-experiments/typed-ports-pilot/`:
+1. Build Surveys derived knowledge and compiled one-pager skills from `docs-ia-crawl-experiments/typed-ports-pilot/`:
    ```bash
    node build-dewey-ia.mjs --export-dir out/full-surveys-cold/export --docsmap-dir out/docsmap-cold --out out/surveys-dewey-cold
    ```

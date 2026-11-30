@@ -1,12 +1,12 @@
-# Addendum 3: Surveys catalog, pins, and compiled skills
+# Addendum 3: Surveys knowledge codes, pins, and compiled skills
 
 > [!NOTE]
-> **PoC results aren't final.** These catalog counts, SDK matrix cells, and compiled skills test whether the concept is valuable, rather than whether it's production-ready. Solid numbers and mappings still need:
+> **PoC results aren't final.** These knowledge code counts, SDK matrix cells, and compiled skills test whether the concept is valuable, rather than whether it's production-ready. Solid numbers and mappings still need:
 > - **All SDKs and services indexed.** PostHog products intersect across repo and product boundaries, so partial indexes miss real behavior.
 > - **Crawling, splitting, and mapping fixed.** All three stages still have remaining bugs.
 > - **Retrieval, extraction, and verification optimized.** Each still needs substantial work.
 
-Our Surveys experiment indexed 2,548 code symbols across 5 repos, built a coded catalog, generated the SDK feature support matrix, and compiled 15 self-contained skills.
+Our Surveys experiment indexed 2,548 code symbols across 5 repos, minted knowledge codes, generated the SDK feature support matrix, and compiled 15 self-contained skills.
 
 ## What the pipeline indexed
 
@@ -15,7 +15,7 @@ Our Surveys experiment indexed 2,548 code symbols across 5 repos, built a coded 
 - **Port linking:** Deterministic matching wired 2,229 internal links with 0 LLM calls. A small agent pass mapped 173 cross-team calls onto pinned platform seams.
 - **Verified pins:** All 2,548 `<commit>-<md5>` pins verified against source commits.
 
-## Surveys catalog (`SV`)
+## Surveys knowledge codes (`SV`)
 
 Chapters (`SV-0..SV-8`), sections (`SV-x.y`), and use cases (`UC-1..UC-15`) group by user feature rather than splitting by SDK. Individual records carry a surface tag (`UI`, `API`, `MCP`, `WEB`, `RN`, `IOS`, `AND`, `FLT`, or `ALL`).
 
@@ -30,7 +30,7 @@ Chapters (`SV-0..SV-8`), sections (`SV-x.y`), and use cases (`UC-1..UC-15`) grou
 | Mapped live docs claims | `SV-<SURF>-C-*` | 725 |
 | Recorded editorial decisions | `SV-ALL-D-*` | 21 |
 
-**PoC note:** These symbol, port, and catalog counts aren't final. They come from a partial index, before crawling and mapping fixes and extraction tuning.
+**PoC note:** These symbol, port, and knowledge code counts aren't final. They come from a partial index, before crawling and mapping fixes and extraction tuning.
 
 ### Generated SDK feature matrix
 
@@ -92,13 +92,13 @@ From `docs-ia-crawl-experiments/typed-ports-pilot/`:
 # 1. Extract facts, wire internal ports (0 LLM), connect platform seams, and assemble procedures
 node run-hybrid.mjs --full --concurrency 6 --out out/full-surveys-cold
 
-# 2. Build Dewey catalog, append-only register, SDK matrix, leaderboard bundle, and 15 compiled skills
+# 2. Build knowledge codes, append-only register, SDK matrix, leaderboard bundle, and 15 compiled skills
 node build-dewey-ia.mjs \
   --export-dir out/full-surveys-cold/export \
   --docsmap-dir out/docsmap-cold \
   --out out/surveys-dewey-cold
 
-# 3. Verify Dewey code allocator invariants
+# 3. Verify knowledge code allocator invariants
 node test-assign-codes-v2.mjs
 ```
 
@@ -109,9 +109,9 @@ The generalized workflow version lives in `PostHog/context-mill` draft PRs [`#57
 - **Stage 1 (Extract):** Gemini 4 Hydrogen (`medium` effort on `<150`-line batches, `high` effort on `>=150`-line symbols). Functions over `500` lines split into overlapping `380`-line windows (`surveyLogic`, `SurveyEdit`, `SurveyEditQuestionGroup`), raising recall on 150+ line symbols to `85.5%`. Deterministic quote gate rejects any fact whose quote isn't a verbatim line inside the pinned symbol or pins under `contents/docs/`.
 - **Stage 2 (Internal port linker, 0 LLM):** Exact normalized port match + HTTP path wildcard match + implied Django `model_hook` linking (`2,229` links).
 - **Stage 3 (Platform seam connect):** Gemini 4 Neon (`high` effort) maps candidate boundary facts onto the pinned `platform-*` seam menu (`173` links, `0` refusals).
-- **Stage 4 (Procedures + Dewey allocator):** Gemini 4 Neon (`medium` effort) assembles 1-surface procedures citing verified facts, then `lib/assign-codes-v2.mjs` mints permanent surface-scoped IDs (`SV-<SURF>-{P,F,PR,D,C}-<ID>`, 4-digit padding on `F`/`C` and 2-digit on `P`/`PR`/`D`).
+- **Stage 4 (Procedures + knowledge code allocator):** Gemini 4 Neon (`medium` effort) assembles 1-surface procedures citing verified facts, then `lib/assign-codes-v2.mjs` mints permanent surface-scoped IDs (`SV-<SURF>-{P,F,PR,D,C}-<ID>`, 4-digit padding on `F`/`C` and 2-digit on `P`/`PR`/`D`).
 
-### Catalog breakdown and link checks
+### Knowledge code breakdown and link checks
 
 - **9 Surveys chapters (`SV-0..SV-8`):** `SV-0` Prerequisites (3 sections), `SV-1` Creating and managing surveys (5), `SV-2` Questions, branching, and translations (3), `SV-3` Targeting, triggers, and schedules (5), `SV-4` Appearance, branding, and hosted surveys (2), `SV-5` Showing surveys and collecting responses (4), `SV-6` Notifications and workflows (4), `SV-7` Results, exports, and AI analysis (3), `SV-8` REST API, public delivery, and MCP (3).
 - **Fact filtering:** Out of `6,611` runtime facts, `18` flag-gated beta facts were tagged for exclusion and `66` UI-chrome facts were filtered out. `52` quarantined `sdk-specs` prose facts were tracked separately.

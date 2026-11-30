@@ -6,12 +6,14 @@
 > - **Crawling, splitting, and mapping fixed.** All three stages still have remaining bugs.
 > - **Retrieval, extraction, and verification optimized.** Each still needs substantial work.
 
+**Naming:** Derived knowledge was formerly called Docs IA. Code paths stay `docs-ia` until [`#575`](https://github.com/PostHog/context-mill/pull/575) merges.
+
 The PoC lives in a 5-PR draft stack in `PostHog/context-mill` (`#571` to `#575`) under `scripts/docs-ia/` and `facts/`:
 
 1. [`#571`](https://github.com/PostHog/context-mill/pull/571): Core data models, JSON schemas, shared prompts, and `facts/*.yml` product configs (+1.8K lines).
 2. [`#572`](https://github.com/PostHog/context-mill/pull/572): Deterministic tools, Tree-sitter pins (including Go, Ruby, PHP, and C# grammars), MDX `<Steps>` fence-inversion fix, zero-dep SQLite FTS5 index ([`facts-sqlite.mjs`](https://github.com/PostHog/context-mill/pull/572/files#diff-044c31dcaebddc012161de680118fdf2b280a040e47775a06829a350dab2dfd9)), and step-scoped MCP server (+3.1K lines).
 3. [`#573`](https://github.com/PostHog/context-mill/pull/573): Workflow runner, `pnpm docs-ia` CLI, and 4 core workflows (+1.8K lines).
-4. [`#574`](https://github.com/PostHog/context-mill/pull/574): Claude Code SDK adapter, stateful read/write IA engine, and PR replay workflows (+6.5K lines).
+4. [`#574`](https://github.com/PostHog/context-mill/pull/574): Claude Code SDK adapter, stateful read/write derived knowledge engine, and PR replay workflows (+6.5K lines).
 5. [`#575`](https://github.com/PostHog/context-mill/pull/575): Generated `facts/registers/mcp-analytics/*.json` registers and replay scorecards (+22.9K lines, data only).
 
 The design separates deterministic work from model judgment:
@@ -25,7 +27,7 @@ Every operation is a named workflow in `scripts/docs-ia/workflows/`, run through
 
 | Workflow | What it does | Script steps (0 LLM) | Agent steps |
 |---|---|---|---|
-| `build-ia` | Crawl a product's code and build its coded IA | Index symbols, wire internal ports, mint permanent codes | Extract facts, map `platform-*` seams, assemble procedures |
+| `build-ia` | Crawl a product's code and build its derived knowledge | Index symbols, wire internal ports, mint permanent codes | Extract facts, map `platform-*` seams, assemble procedures |
 | `map-docs` | Map live `.mdx` pages to code-pinned facts | Split MDX, rank candidate facts, tally coverage | Bind claims, second-pass contradiction judge |
 | `refresh-drift` | Check moved commits and flag broken doc lines | Hash check (`commit` -> `md5`), reconcile human `.mdx` edits, trace blast radius, retire deleted codes | Judge only changed or deleted symbols |
 | `replay-prs` | Replay historical PRs to measure accuracy | Same 2-gate diff and reconciler, score predictions | Judge affected sections per PR |
@@ -52,7 +54,7 @@ Across PRs [`#571`](https://github.com/PostHog/context-mill/pull/571) to [`#575`
 
 ## 4. What's working vs what's still rough
 
-- **Working now:** All five workflows, the stateful read/write IA engine, deterministic models and tools, the local `facts.sqlite` FTS5 index, the step-scoped MCP server, and CLI lookup (`pnpm docs-ia query`) are wired up. All 37 unit tests (`pnpm test:docs-ia`, 0 LLM calls) pass.
+- **Working now:** All five workflows, the stateful read/write derived knowledge engine, deterministic models and tools, the local `facts.sqlite` FTS5 index, the step-scoped MCP server, and CLI lookup (`pnpm docs-ia query`) are wired up. All 37 unit tests (`pnpm test:docs-ia`, 0 LLM calls) pass.
 - **Partial data migration:** `facts/registers/mcp-analytics/` holds real replay registers and scorecards. The earlier Surveys artifacts still live in local experiment scripts until we migrate them cleanly.
 - **Local CLI only:** Nothing is wired into GitHub Actions, webhooks, or `products/knowledge_writer`.
 
@@ -78,7 +80,7 @@ pnpm docs-ia inspect refresh-drift --json
 # Dry-run a workflow without invoking models
 pnpm docs-ia run build-ia --product mcp-analytics --dry-run
 
-# Query an IA/register file directly (fact | symbol | page | audit)
+# Query a derived knowledge or register file directly (fact | symbol | page | audit)
 pnpm docs-ia query audit MCPA-TS-F-000301 --file facts/registers/mcp-analytics/mcpa.codes.json
 
 # Start the step-scoped stdio MCP server manually
@@ -90,7 +92,7 @@ pnpm docs-ia mcp-serve --tools read_pinned_slice,verify_verbatim_quote --state <
 - `0fe62fee` ([`#571`](https://github.com/PostHog/context-mill/pull/571), `vincent/docs-ia-1-models`): Core models, JSON schemas, shared prompts, `facts/*.yml`, `models.test.mjs` (7/7 tests).
 - `5b92aa61` ([`#572`](https://github.com/PostHog/context-mill/pull/572), `vincent/docs-ia-2-tools`): Deterministic tools (`ast-pins`, `tree-sitter-parser` with Go/Ruby/PHP/C# grammars, `port-linker`, `mdx-splitter` with `<Steps>` fence-inversion fix, `blast-radius`, `skill-compiler`, [`facts-sqlite.mjs`](https://github.com/PostHog/context-mill/pull/572/files#diff-044c31dcaebddc012161de680118fdf2b280a040e47775a06829a350dab2dfd9), `catalog`, `mcp-server`), `prompts-and-tools.test.mjs`, and [`facts-sqlite.test.mjs`](https://github.com/PostHog/context-mill/pull/572/files#diff-784dea33d8e8cc22a057087c5403e71fba6df006e306890551a8dad5b95f54c4) (24/24 tests).
 - `b39e27c3` ([`#573`](https://github.com/PostHog/context-mill/pull/573), `vincent/docs-ia-3-workflows`): Workflow runner, `cli.mjs`, 4 core workflows (`build-ia`, `map-docs`, `refresh-drift`, `compile-skills`), `README.md`, and `workflows.test.mjs` (27/27 tests).
-- `9c398449` ([`#574`](https://github.com/PostHog/context-mill/pull/574), `vincent/docs-ia-4-replay-and-claude-sdk`): Claude Code SDK adapter, `replay-prs.workflow.mjs`, stateful read/write IA engine (`stateful-ia-engine.mjs`), 8-week replay benchmark (`stateful-8wk-benchmark.mjs`), and tests (37/37 docs-ia tests).
+- `9c398449` ([`#574`](https://github.com/PostHog/context-mill/pull/574), `vincent/docs-ia-4-replay-and-claude-sdk`): Claude Code SDK adapter, `replay-prs.workflow.mjs`, stateful read/write derived knowledge engine (`stateful-ia-engine.mjs`), 8-week replay benchmark (`stateful-8wk-benchmark.mjs`), and tests (37/37 `test:docs-ia` tests).
 - `b4ca8a64` ([`#575`](https://github.com/PostHog/context-mill/pull/575), `vincent/docs-ia-5-mcpa-data`): Generated `facts/registers/mcp-analytics/*.json` registers, `facts/products/mcp-analytics.yml` updates, and scorecards including `stateful-8wk-scorecard.json` (38/38 test files, 492/492 tests).
 
 ### Key file map

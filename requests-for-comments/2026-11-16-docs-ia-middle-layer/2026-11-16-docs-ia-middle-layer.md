@@ -2,6 +2,8 @@
 
 **Owner:** Vincent Ge
 
+**Naming:** Derived knowledge was formerly called Docs IA. Code paths stay `docs-ia` until [`#575`](https://github.com/PostHog/context-mill/pull/575) merges.
+
 > [!NOTE]
 > **This RFC is a partial solution to get incrementally better, rather than the whole fix.** The full fix takes generated references, PR-driven maintenance like John's work on Knowledge Writer, occasional spring cleaning, and evals over these facts. We'll also need future work to design docs for agents and move conceptual `/learn` content out for humans.
 >
@@ -126,7 +128,7 @@ Four Surveys examples show how the mapping breaks:
 
 ![Example 4: async artifact chain with no direct imports](images/ex4-async-chain.png)
 
-In our [Surveys IA](https://docs-coverage.hosthog.dev/#tool/surveys?tab=surfaces), three code-pinned facts plus the [docs map](https://docs-coverage.hosthog.dev/#tool/surveys?tab=docs) let an agent walk this chain without grepping prose:
+In the Surveys [derived knowledge](https://docs-coverage.hosthog.dev/#tool/surveys?tab=surfaces), three code-pinned facts plus the [docs map](https://docs-coverage.hosthog.dev/#tool/surveys?tab=docs) let an agent walk this chain without grepping prose:
 
 - **[`SV-API-F-0005`](https://docs-coverage.hosthog.dev/#tool/surveys?tab=graph&q=SV-API-F-0005) (CDP template):** `posthog-show-survey.template.ts` emits a `$set` event writing `$survey_triggered/<survey_id>: true` (port `store:write:person_prop:$survey_triggered/{}`).
 - **[`SV-UI-F-2145`](https://docs-coverage.hosthog.dev/#tool/surveys?tab=graph&q=SV-UI-F-2145) (Targeting filter):** `workflowSurveyTargeting.ts` builds the survey's `targeting_flag` rule requiring person property `$survey_triggered/<survey.id>` `is_set`.
@@ -145,7 +147,7 @@ Derived knowledge sits in the middle. It's far smaller than raw source code, yet
 
 Edwin keeps talking about dewey decimal system and FAA manuals so I took some inspiration lol.
 
-Every atomic entry in the middle layer gets a permanent, surface-scoped address:
+Every atomic entry in derived knowledge gets a permanent, surface-scoped address called a knowledge code:
 
 ![Color-coded address anatomy: SV-API-F-0691](images/d2a-code-anatomy.png)
 
@@ -181,9 +183,9 @@ We stop at pinned `platform-*` seams and link across them by artifact key. That 
 
 ### 3.3 Known gap: feature flags and enclosing gates
 
-Feature flags are left out of the IA on purpose for now. Anything behind a flag is treated as not shipped yet. It gets no facts and no docs until the flag is removed, because the experiment isn't done and the behavior can still change. We could build the IA per flag state. The hard part is partial rollouts: we'd have to decide which version of the docs to serve based on which version of the flag a reader gets. That's possible, but it's a much bigger problem than this RFC needs to solve, so we'll deal with it later.
+Feature flags are left out of derived knowledge on purpose for now. Anything behind a flag is treated as not shipped yet. It gets no facts and no docs until the flag is removed, because the experiment isn't done and the behavior can still change. We could build derived knowledge per flag state. The hard part is partial rollouts: we'd have to decide which version of the docs to serve based on which version of the flag a reader gets. That's possible, but it's a much bigger problem than this RFC needs to solve, so we'll deal with it later.
 
-The IA doesn't work with feature flags today, though it has real potential. Facts already pin to verbatim quotes and cross-surface connectors, including flag checks. Each fact can carry its **enclosing gate**: feature flags, `is_cloud()`, org AI approval, required scopes, `package.json` `exports` subpaths, and SDK version floors. Any flag change or removal then lets us trace affected facts and downstream doc bugs straight upwards.
+Derived knowledge doesn't work with feature flags today, though it has real potential. Facts already pin to verbatim quotes and cross-surface connectors, including flag checks. Each fact can carry its **enclosing gate**: feature flags, `is_cloud()`, org AI approval, required scopes, `package.json` `exports` subpaths, and SDK version floors. Any flag change or removal then lets us trace affected facts and downstream doc bugs straight upwards.
 
 ### 3.4 Trade-off: LLM extraction cost and non-determinism
 
@@ -229,7 +231,7 @@ context-mill/
     ├── products/
     │   └── surveys.yml                 # Per-product surface rules, repo prefixes, and exclusions
     ├── registers/
-    │   └── surveys.codes.json          # Append-only permanent Dewey code register and tombstones
+    │   └── surveys.codes.json          # Append-only permanent knowledge code register and tombstones
     ├── tools/
     │   └── surveys.json                # Pinned anchors, facts, ports, prereqs, 1-surface procedures, and use cases
     └── docs-coverage/
@@ -258,7 +260,7 @@ You don't need to check `master` on every PR. `repo commit` is detached from `fu
 
 1. **Outer gate (repo commit).** If `HEAD` hasn't moved since the last pin, nothing hashes.
 2. **Inner check (function body MD5, 0 LLM calls).** Even if `master` moved 1, 15, or 100 commits, a script re-hashes every pinned function body in milliseconds. Unchanged functions bump their saved commit SHA and stay `fresh` with zero LLM calls.
-3. **Judge pass.** Only functions whose body MD5 changed wake an agent judge. The IA links `symbol -> F -> PR -> UC -> C`, so tracing what's affected is cheap. Behavior-preserving refactors update the pin with no docs PR (11 of 16 changed claims in an 11-day AI Observability replay). Real behavior changes flip the exact doc line to `contradicted`.
+3. **Judge pass.** Only functions whose body MD5 changed wake an agent judge. Derived knowledge links `symbol -> F -> PR -> UC -> C`, so tracing what's affected is cheap. Behavior-preserving refactors update the pin with no docs PR (11 of 16 changed claims in an 11-day AI Observability replay). Real behavior changes flip the exact doc line to `contradicted`.
 
 ![Surgical blast radius: 1 edited function flags 1 doc line while 2,545 stay fresh](images/d4b-surgical-blast-radius.png)
 
@@ -273,8 +275,8 @@ For direct human `.mdx` edits, a text-matching script re-anchors unchanged claim
 Rather than running two separate maintenance loops, Phase 2 would integrate this with `products/knowledge_writer`:
 
 - **Better blast-radius input for `merge_check`.** Today, Knowledge Writer reads a raw PR diff and sitemap URLs to guess which pages need updates. Our deterministic `symbol -> F -> C -> page` graph will let `merge_check` catch cross-SDK and indirect symptom pages (Examples 2 to 4) without scanning the whole docs tree.
-- **Shared claim tools to maintain the IA.** Knowledge Writer will use the same [pointing-and-calling](addendum-04-flash-ab-and-pipeline.md#2-pointing-and-calling-shisa-kanko) claim tools and checklists to update stale IA facts alongside `.mdx` edits on merged PRs.
-- **Phase 2 integration work.** Before wiring them together, we'll settle IA file location (`context-mill/facts/` vs `posthog.com`), `KNOWLEDGE_WRITER_DOCS_PATHS` allowlists, and how `grounding.py` validates JSON/YAML vs Markdown.
+- **Shared claim tools to maintain derived knowledge.** Knowledge Writer will use the same [pointing-and-calling](addendum-04-flash-ab-and-pipeline.md#2-pointing-and-calling-shisa-kanko) claim tools and checklists to update stale facts alongside `.mdx` edits on merged PRs.
+- **Phase 2 integration work.** Before wiring them together, we'll settle where derived knowledge lives (`context-mill/facts/` vs `posthog.com`), `KNOWLEDGE_WRITER_DOCS_PATHS` allowlists, and how `grounding.py` validates JSON/YAML vs Markdown.
 
 ### 5.2 Renames, deletions, and why nothing gets thrown out
 
@@ -284,9 +286,9 @@ Knowledge doesn't only grow. Features get renamed, deleted, or sunset:
 
 Retired codes stay in the register rather than getting overwritten or deleted. That gives agents an audit trail `git blame` can't provide:
 
-![git blame stops at the doc author, while the IA trail links straight to the code diff that caused the change](images/d4d-blame-vs-audit-trail.png)
+![git blame stops at the doc author, while the derived knowledge trail links straight to the code diff that caused the change](images/d4d-blame-vs-audit-trail.png)
 
-`git blame` on a deleted doc line only shows who edited `posthog.com` and when. Retired IA codes keep their pin commit history, so a later agent traces a missing caveat back to the exact code rename, drift, or removal.
+`git blame` on a deleted doc line only shows who edited `posthog.com` and when. Retired knowledge codes keep their pin commit history, so a later agent traces a missing caveat back to the exact code rename, drift, or removal.
 
 ### 5.3 Trade-off: manual grooming on edge cases
 
@@ -302,7 +304,7 @@ Pinning across 5+ repos (`posthog`, SDKs, `posthog.com`) means pins lag behind `
 
 ## 6. Downstream: lean, ugly agent skills
 
-The same coded middle layer compiles straight into standalone one-pager skills ([`UC-1..UC-15`](https://docs-coverage.hosthog.dev/#tool/surveys?tab=use-cases), [`skill-compiler.mjs`](https://github.com/PostHog/context-mill/pull/572/files#diff-a2bcce37913af5adf652dfcbb9f42cc856f2618b5978d2480ce8a79f046ab34eR1-R80), [`compile-skills.workflow.mjs`](https://github.com/PostHog/context-mill/pull/573/files#diff-c0fcee28de6bf449b5c31a125f654b5f37af0988472bf511be5f4dbfe13a31b4R43-R60)) without passing through human docs.
+The same derived knowledge compiles straight into standalone one-pager skills ([`UC-1..UC-15`](https://docs-coverage.hosthog.dev/#tool/surveys?tab=use-cases), [`skill-compiler.mjs`](https://github.com/PostHog/context-mill/pull/572/files#diff-a2bcce37913af5adf652dfcbb9f42cc856f2618b5978d2480ce8a79f046ab34eR1-R80), [`compile-skills.workflow.mjs`](https://github.com/PostHog/context-mill/pull/573/files#diff-c0fcee28de6bf449b5c31a125f654b5f37af0988472bf511be5f4dbfe13a31b4R43-R60)) without passing through human docs.
 
 ![Anatomy of a compiled UC-4 skill: frontmatter, prereqs, procedures, resolved facts](images/d5a-ugly-skill-anatomy.png)
 
@@ -326,7 +328,7 @@ Compiled skills trade human readability for token efficiency, so they can't repl
 
 ## 7. Orthogonal concept tags
 
-The [base catalog](https://docs-coverage.hosthog.dev/#tool/surveys?tab=surfaces) groups facts by product (`SV`, `PA`, `FF`, `SR`) and surface ([`WEB`](https://docs-coverage.hosthog.dev/#tool/surveys?tab=graph&surface=sdk%3Aweb), [`IOS`](https://docs-coverage.hosthog.dev/#tool/surveys?tab=graph&surface=sdk%3Aios), [`AND`](https://docs-coverage.hosthog.dev/#tool/surveys?tab=graph&surface=sdk%3Aandroid), [`API`](https://docs-coverage.hosthog.dev/#tool/surveys?tab=graph&surface=api)).
+The base [knowledge codes](https://docs-coverage.hosthog.dev/#tool/surveys?tab=surfaces) group facts by product (`SV`, `PA`, `FF`, `SR`) and surface ([`WEB`](https://docs-coverage.hosthog.dev/#tool/surveys?tab=graph&surface=sdk%3Aweb), [`IOS`](https://docs-coverage.hosthog.dev/#tool/surveys?tab=graph&surface=sdk%3Aios), [`AND`](https://docs-coverage.hosthog.dev/#tool/surveys?tab=graph&surface=sdk%3Aandroid), [`API`](https://docs-coverage.hosthog.dev/#tool/surveys?tab=graph&surface=api)).
 
 Developer tasks often cut across products on one concept, like `identify` or `capture`. `identify()` on iOS touches four doc trees at once: Product Analytics (`distinct_id` merging), Feature Flags (automatic flag reload), Surveys (targeting re-evaluation), and Session Replay (linking pre-login recordings).
 
@@ -345,7 +347,7 @@ From basic tooling up to the hardest goals, here's what we hope to accomplish:
 1. **Tools to help catch holes in docs.** Spot missing surfaces, SDK parity gaps, and direct contradictions against production code before readers hit them.
 2. **Give agents a clear goalpost.** Measure coverage and accuracy across products and surfaces, so agents know where to start, what's uncovered, and when coverage is good enough to stop. We accept the metric gaps in Section 4.2.
 3. **Cut agent backtracing on PRs and audits.** Let cheaper models jump straight from a code diff to affected facts and doc lines instead of grepping dozens of files or burning max-effort Fable.
-4. **Catch indirect and async docs drift continuously.** Keep the IA and live docs accurate as code moves, including cross-SDK fan-out and async artifact chains, without periodic full recrawls.
+4. **Catch indirect and async docs drift continuously.** Keep derived knowledge and live docs accurate as code moves, including cross-SDK fan-out and async artifact chains, without periodic full recrawls.
 5. **Compile lean, runnable agent skills from the same layer.** Generate surface-sliced and tag-sliced skills straight from pinned facts without human-docs abstractions, and verify them against live instances.
 
 ### 8.1 Early signal: controlled `flash` A/B test
@@ -364,9 +366,9 @@ Two identical read-only `flash` agents ran the same 3-part Surveys audit against
 
 Two Claude Code SDK agents (`claude-sonnet-5-5`, medium effort) maintained real copies of `contents/docs/mcp-analytics/*.mdx` across **8 weeks of history**, from October 3 to November 23, 2026 ([Addendum 5](addendum-05-claude-sdk-agent-repro.md), [`stateful-ia-engine.mjs`](https://github.com/PostHog/context-mill/pull/574/files#diff-f4ad5aa6d6e9e0201122bb7cbbef5d1c7d6a00d4a6ca17ed59ba63ce5f1eeaa5R1-R50), [`stateful-8wk-benchmark.mjs`](https://github.com/PostHog/context-mill/pull/574/files#diff-dd4fbd2b06a12b23d36e0144d882dcf24321c95bd6ec6f47f3221ed25e12da60R1-R50), [`stateful-8wk-scorecard.json`](https://github.com/PostHog/context-mill/pull/575/files#diff-78497f8e6fb63b80d36a37600eac9ffe1661e543ca594329a170b931f7d30eb4R1-R50)). They replayed `46` real code PRs, `3` real human docs PRs, and `4` planted hard PRs in order, and each carried its own edits forward:
 
-- **Higher accuracy, half the false positives.** Read/write IA tools and a 4-step decision tree raised PR decision accuracy from `82.0%` to **`90.0%`** (`F1` `0.862` to **`0.918`**). False-positive PRs dropped in half (`8` to **`4`**), edited-page F1 rose from `0.716` to **`0.776`**, and open doc drift fell from `15` to **`11`**.
-- **Self-maintained IA over two months.** On October 3, the IA had `0` WebMCP and `0` Rust SDK facts. The agent updated `74` facts, retired `43` with tombstones, mapped `56` new ones (including both brand-new surfaces), and updated or minted `76` claim bindings. It deferred `2` unreleased feature flags and reconciled all `3` human docs PRs, both with `0` LLM calls.
-- **Caveats and remaining gaps.** Both arms ran Sonnet on medium effort (`claude-sonnet-5-5`). Opus on medium with the IA would likely catch more. Fable on high, extra-high, or max effort with no guidance could still beat these scores. That's not the point: the IA is an economical, repeatable assistance tool for cheaper agents. IA maintenance added `6.5s` per PR (`17.9s` vs `11.4s`), and live on-disk factual checks finished tied (`34/41`). Both arms also missed secondary pages on multi-surface features like custom harnesses (`posthog#124838`).
+- **Higher accuracy, half the false positives.** Read/write derived knowledge tools and a 4-step decision tree raised PR decision accuracy from `82.0%` to **`90.0%`** (`F1` `0.862` to **`0.918`**). False-positive PRs dropped in half (`8` to **`4`**), edited-page F1 rose from `0.716` to **`0.776`**, and open doc drift fell from `15` to **`11`**.
+- **Self-maintained derived knowledge over two months.** On October 3, it had `0` WebMCP and `0` Rust SDK facts. The agent updated `74` facts, retired `43` with tombstones, mapped `56` new ones (including both brand-new surfaces), and updated or minted `76` claim bindings. It deferred `2` unreleased feature flags and reconciled all `3` human docs PRs, both with `0` LLM calls.
+- **Caveats and remaining gaps.** Both arms ran Sonnet on medium effort (`claude-sonnet-5-5`). Opus on medium with derived knowledge would likely catch more. Fable on high, extra-high, or max effort with no guidance could still beat these scores. That's not the point: derived knowledge is an economical, repeatable assistance tool for cheaper agents. Maintaining it added `6.5s` per PR (`17.9s` vs `11.4s`), and live on-disk factual checks finished tied (`34/41`). Both arms also missed secondary pages on multi-surface features like custom harnesses (`posthog#124838`).
 
 **PoC note:** These replay scores only test one product, so they aren't final. Cross-repo indexing, crawling and mapping fixes, and retrieval, extraction, and verification tuning aren't done yet.
 
@@ -374,12 +376,12 @@ Two Claude Code SDK agents (`claude-sonnet-5-5`, medium effort) maintained real 
 
 Continuous maintenance against fast-moving code is hard. Phase 1 pays off before we solve it.
 
-A product's IA exposes contradictions, SDK parity gaps, and undocumented workflows that existing review loops miss. Our Surveys POC experiment produced:
+A product's derived knowledge exposes contradictions, SDK parity gaps, and undocumented workflows that existing review loops miss. Our Surveys POC experiment produced:
 
-1. **Surface-coded IA across 5 repos.** `2,548` verified symbol anchors across `posthog`, `posthog-js`, `posthog-ios`, `posthog-android`, and `posthog-flutter`, 3 shared `platform-*` seams, `62` procedures across 8 surfaces, and `15` compiled one-pager skills.
-2. **Live docs map and coverage leaderboard ([docs-coverage.hosthog.dev](https://docs-coverage.hosthog.dev/#leaderboard)).** All 34 Surveys pages on `posthog.com` `master` hit `80%` accuracy (`433/541` checkable claims fresh, with `171` `unverified` screenshots and third-party snippets excluded from the denominator and shown separately), `59%` unit coverage, `56%` 1-hop line coverage, `17` confirmed contradictions, and `0` false positives. The live leaderboard now covers 10 products (`Endpoints`, `Business Knowledge`, `MCP Analytics`, `Surveys`, `Support`, `Replay Vision`, `Tracing`, `AI Observability`, `Logs`, `Workflows`) at `80%` to `95%` accuracy (`87%` overall), `41%` public surface coverage (`836/2,023` entry points), and `75%` unit coverage (`28,892/38,770` units), backed by a local `59,502`-fact combined `facts.sqlite`.
+1. **Surface-coded derived knowledge across 5 repos.** `2,548` verified symbol anchors across `posthog`, `posthog-js`, `posthog-ios`, `posthog-android`, and `posthog-flutter`, 3 shared `platform-*` seams, `62` procedures across 8 surfaces, and `15` compiled one-pager skills.
+2. **Live docs map and Docs Coverage leaderboard ([docs-coverage.hosthog.dev](https://docs-coverage.hosthog.dev/#leaderboard)).** All 34 Surveys pages on `posthog.com` `master` hit `80%` accuracy (`433/541` checkable claims fresh, with `171` `unverified` screenshots and third-party snippets excluded from the denominator and shown separately), `59%` unit coverage, `56%` 1-hop line coverage, `17` confirmed contradictions, and `0` false positives. The live leaderboard now covers 10 products (`Endpoints`, `Business Knowledge`, `MCP Analytics`, `Surveys`, `Support`, `Replay Vision`, `Tracing`, `AI Observability`, `Logs`, `Workflows`) at `80%` to `95%` accuracy (`87%` overall), `41%` public surface coverage (`836/2,023` entry points), and `75%` unit coverage (`28,892/38,770` units), backed by a local `59,502`-fact combined `facts.sqlite`.
 3. **7-PR Surveys docs and evals stack (`#22896` to `#22902`).** Fixes all 17 contradictions, adds the generated SDK parity matrix, documents missing API/MCP/Workflow surfaces, and adds 11 executable `.eval.yaml` suites.
-4. **Tracing docs from IA gaps.** The IA pays off as a simple gap-finder. The distributed tracing run resulted in [`PostHog/posthog.com#22945`](https://github.com/PostHog/posthog.com/pull/22945). By first mapping out behavior, it helps the agent create more structured PRs, aggregated by the natural surface they occupy, like API, MCP, search, SQL, etc.
+4. **Tracing docs from derived knowledge gaps.** Derived knowledge pays off as a simple gap-finder. The distributed tracing run resulted in [`PostHog/posthog.com#22945`](https://github.com/PostHog/posthog.com/pull/22945). By first mapping out behavior, it helps the agent create more structured PRs, aggregated by the natural surface they occupy, like API, MCP, search, SQL, etc.
 
 **PoC note:** Surveys crosses unindexed SDK and service boundaries, so these numbers aren't final. Crawling and splitting bugs plus untuned retrieval, extraction, and verification still affect them.
 
@@ -389,10 +391,10 @@ If maintenance stays cheap, Phase 2 integrates this data and claim tools into PR
 
 ### 9.1 Out of scope for Phase 1
 
-- Integrating with `products/knowledge_writer` for automated IA updates or automated PR writes.
+- Integrating with `products/knowledge_writer` for automated derived knowledge updates or automated PR writes.
 - Orthogonal concept tags (`#capture`, `#identify`, `#groups`, `#flags`).
 - Replacing Inkeep search and Ask PostHog with our own docs search index.
-- Rendering related pages and prerequisites directly on docs pages from the IA.
+- Rendering related pages and prerequisites directly on docs pages from derived knowledge.
 - Higher-level `/learn` content and tutorials written separately for humans.
 
 ## 10. Alternatives considered
@@ -410,7 +412,7 @@ POC evidence lives in this folder. All six addendums test whether the concept is
 
 - [Addendum 1: Live skill tests on PostHog](addendum-01-live-skill-tests.md). Five blinded devbox runs from compiled skills only, screenshots, and the extractor gaps they exposed.
 - [Addendum 2: Live docs mapping and contradiction proof](addendum-02-docs-mapping-and-pins.md). 34-page `posthog.com` Surveys audit, surface scorecard, and all 17 confirmed contradictions with code pins.
-- [Addendum 3: Surveys catalog, pins, and compiled skills](addendum-03-dewey-catalog-and-pipeline.md). Symbol pin summary, coded catalog counts, generated SDK support matrix, and all 15 compiled skills.
+- [Addendum 3: Surveys knowledge codes, pins, and compiled skills](addendum-03-dewey-catalog-and-pipeline.md). Symbol pin summary, knowledge code counts, generated SDK support matrix, and all 15 compiled skills.
 - [Addendum 4: Controlled `flash` A/B test and pointing-and-calling](addendum-04-flash-ab-and-pipeline.md). Scorecard and failure trace from the `flash` A/B audit, plus why structured checklists work for cheap models.
-- [Addendum 5: Two-arm PR maintenance replay (`mcp-analytics`)](addendum-05-claude-sdk-agent-repro.md). 8-week stateful replay (`50` code PRs + `3` human docs PRs) of a baseline agent vs an IA-assisted agent with read/write tools, plus accuracy/drift charts and verbatim prompts.
+- [Addendum 5: Two-arm PR maintenance replay (`mcp-analytics`)](addendum-05-claude-sdk-agent-repro.md). 8-week stateful replay (`50` code PRs + `3` human docs PRs) of a baseline agent vs a derived-knowledge agent with read/write tools, plus accuracy/drift charts and verbatim prompts.
 - [Addendum 6: How the PoC code works](addendum-06-poc-code-walkthrough.md). Plain-English walkthrough of the workflow engine, scoped MCP tools, and file layout across the 5-PR draft stack in `PostHog/context-mill` ([`#571`](https://github.com/PostHog/context-mill/pull/571) to [`#575`](https://github.com/PostHog/context-mill/pull/575)).
