@@ -94,6 +94,8 @@ Robots need the same thing:
 1. **Derived knowledge.** Keep a library of coded facts, procedures, and use cases pinned to source lines. Knowing which product, service, and code lines justify which fact about the product.
 2. **Docs mapping.** Docs are how we choose to represent a set of facts in writing. Often we introduce structural fillers, choose to present certain facts first, earlier than they may come in the flow, and deliberately put emphasis on certain features while removing others entirely.
 
+The name of the game is **knowledge compression**. Do it up front, keep it up to date, agents like humans can understand compressed knowledge.
+
 ![Core loop: production code produces derived knowledge, which validates docs](images/d1a-core-loop.png)
 
 Deterministic bookkeeping turns doc maintenance into a closed loop an agent can run on its own. We start from code, map behavior as cleanly as we can, and check live docs against that map.
