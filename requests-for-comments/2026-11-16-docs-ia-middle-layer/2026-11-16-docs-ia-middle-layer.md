@@ -194,7 +194,7 @@ Initial crawling still relies on small LLM passes over code slices. Verbatim-quo
 >
 > **Trace every claim all the way to the user-facing surface layer.** Don't project backend API models or raw ClickHouse DDL onto UI or SQL docs. Check the HogQL exposure schema (`posthog/hogql/database/schema/`), actual frontend component branches (including pagination caps, top-N limits, and conditional tabs hidden by small devbox data), and implementing lines rather than inventing rationales.
 >
-> **Defer REST API exacts to generated OpenAPI docs (`/docs/api/<product>`).** Don't hand-maintain endpoint, parameter, or limit tables in `surfaces/api.mdx`. Scope `surfaces/api.mdx` to auth, 2 to 3 copy-paste workflow examples, and non-obvious traps (or omit it), fix reference inaccuracies in `PostHog/posthog` serializers or `@extend_schema`, and check `/docs/api/<product>` indexing in `src/navs/index.js` (generated `/docs/api/*.md` routes still return `404` and need `llms.txt` markdown indexing for agents).
+> **Don't create `surfaces/api.mdx` wrappers when `/docs/api/<product>` OpenAPI docs exist.** Index `/docs/api/<product>` in `src/navs/index.js`, point product nav, landing cards, and cross-links straight to it, fix reference inaccuracies at the source in `PostHog/posthog` serializers or `@extend_schema`, and fix `.md` generation for `/docs/api/*` globally rather than working around it per product.
 
 ## 4. Docs mapping
 
