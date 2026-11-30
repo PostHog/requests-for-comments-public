@@ -46,11 +46,19 @@
 
 ## 1. Problem statement
 
+Agents and humans alike are fuzzy systems. We make mistakes. **Processes reduce mistakes**.
+
+Think about:
+- Building codes
+- Pointing and calling in train conduction
+- Accounting practices
+- Writing aviation manuals
+
 Agents complete point fixes and small fixes for docs very well. Without clear rules, process, and workflows to guide them, they lack a comprehensive set of guardrails for three things:
 
 - Producing accurate claims against code without assumption.
 - Mapping those claims to docs and book keep this information.
-- Letting other agents easily trace back later whether a claim is still accurate.
+- Leaving audit trails of thought for other agents to easily trace back later whether a claim is still accurate.
 
 Agents are great at fuzzy work but like humans, need strictly enforced processes for completeness and rigor. Tell a headless agent to "improve the docs" and it doesn't know where to start, how to fact-check itself, or when it's good enough to stop. Without a clear goalpost, you can't let it supervise itself.
 
@@ -150,7 +158,13 @@ Grouping codes stay cross-surface at the product level, with no per-SDK chapters
 
 ### 3.1 Build pipeline
 
-The pipeline pairs deterministic scripts with small agent passes (details in [Addendum 4](addendum-04-flash-ab-and-pipeline.md)):
+At a _very very_ high level. This pipeline forces an agent to do this:
+- Find public surfaces as starting points. (Anywhere an outside entity can read or write to PostHog)
+- Explores that surface downward from starting points
+- Observes and documents facts
+- Connects seams between these surfaces.
+
+More specifically, the pipeline pairs deterministic scripts with small agent passes (details in [Addendum 4](addendum-04-flash-ab-and-pipeline.md)):
 
 1. **Index code and manifests.** Tree-sitter walks in-scope repos (`posthog`, SDKs, MCP) and YAML manifests. It pins each symbol to a `repo commit` and a separate `function md5` hash ([`pin.mjs`](https://github.com/PostHog/context-mill/pull/571/files#diff-7d85dee2f022ad11c4da00cc14b60b81c9671b75da4fe05e08b21ec0506b1129R63-R158)). Functions over 500 lines split into overlapping 380-line windows ([`ast-pins.mjs`](https://github.com/PostHog/context-mill/pull/572/files#diff-5f1ea55bdd899876582fb34cf30d82044d95a46613cb5ca0cb24ed710835e877R11-R15)) so big files don't drop behavior.
 2. **Extract facts and ports.** Small agent batches read symbol slices and emit atomic `F` facts with verbatim code quotes and cross-boundary ports ([`fact.mjs`](https://github.com/PostHog/context-mill/pull/571/files#diff-998b92e84132d82ce681160710626875fa7bb6d29e3373a0eea37e2ef808fe1aR5-R32)). Docs files are quarantined so docs can't prove themselves.
@@ -177,6 +191,12 @@ Initial crawling still relies on small LLM passes over code slices. Verbatim-quo
 > **Don't write docs straight from raw `master`/`HEAD` facts.** They don't account for feature flags or Cloud-only and org-AI gates yet, so you'll publish unreleased or gated UI as GA. That blew up on the Surveys stack with Show survey, Translations, hosted canvas, and AI summaries. Treat facts as a coverage checklist and run a bounded recrawl of live source and published SDKs before writing.
 
 ## 4. Docs mapping
+
+At a _very very_ high level:
+
+- Looks at a bit of docs
+- Finds derived knowledge to support/contradict what's said
+- Document what's confirmed, what's not, and finds gaps
 
 The docs mapping connects derived facts to live `posthog.com` pages without making human docs mirror the codebase.
 
@@ -351,7 +371,7 @@ Continuous maintenance against fast-moving code is hard. Phase 1 pays off before
 A product's IA exposes contradictions, SDK parity gaps, and undocumented workflows that existing review loops miss. Our Surveys POC experiment produced:
 
 1. **Surface-coded IA across 5 repos.** `2,548` verified symbol anchors across `posthog`, `posthog-js`, `posthog-ios`, `posthog-android`, and `posthog-flutter`, 3 shared `platform-*` seams, `62` procedures across 8 surfaces, and `15` compiled one-pager skills.
-2. **Live docs map and coverage leaderboard ([docs-coverage.hosthog.dev](https://docs-coverage.hosthog.dev/#leaderboard)).** All 34 Surveys pages on `posthog.com` `master` hit `80%` accuracy (`433/541` checkable claims fresh, with `171` `unverified` screenshots and third-party snippets excluded from the denominator and shown separately), `59%` unit coverage, `56%` 1-hop line coverage, `17` confirmed contradictions, and `0` false positives. The live leaderboard now covers 10 products (`Endpoints`, `Business Knowledge`, `MCP Analytics`, `Surveys`, `Support`, `Replay Vision`, `Tracing`, `AI Observability`, `Logs`, `Workflows`) at `67%` to `89%` accuracy, backed by a local `48,608`-fact combined `facts.sqlite`.
+2. **Live docs map and coverage leaderboard ([docs-coverage.hosthog.dev](https://docs-coverage.hosthog.dev/#leaderboard)).** All 34 Surveys pages on `posthog.com` `master` hit `80%` accuracy (`433/541` checkable claims fresh, with `171` `unverified` screenshots and third-party snippets excluded from the denominator and shown separately), `59%` unit coverage, `56%` 1-hop line coverage, `17` confirmed contradictions, and `0` false positives. The live leaderboard now covers 10 products (`Endpoints`, `Business Knowledge`, `MCP Analytics`, `Surveys`, `Support`, `Replay Vision`, `Tracing`, `AI Observability`, `Logs`, `Workflows`) at `80%` to `95%` accuracy (`87%` overall), `41%` public surface coverage (`836/2,023` entry points), and `75%` unit coverage (`28,892/38,770` units), backed by a local `59,502`-fact combined `facts.sqlite`.
 3. **7-PR Surveys docs and evals stack (`#22896` to `#22902`).** Fixes all 17 contradictions, adds the generated SDK parity matrix, documents missing API/MCP/Workflow surfaces, and adds 11 executable `.eval.yaml` suites.
 4. **Tracing docs from IA gaps.** The IA pays off as a simple gap-finder. The distributed tracing run resulted in [`PostHog/posthog.com#22945`](https://github.com/PostHog/posthog.com/pull/22945). By first mapping out behavior, it helps the agent create more structured PRs, aggregated by the natural surface they occupy, like API, MCP, search, SQL, etc.
 
