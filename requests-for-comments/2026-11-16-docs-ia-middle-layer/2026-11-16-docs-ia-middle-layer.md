@@ -193,6 +193,8 @@ Initial crawling still relies on small LLM passes over code slices. Verbatim-quo
 > **Don't write docs straight from raw `master`/`HEAD` facts.** They don't account for feature flags or Cloud-only and org-AI gates yet, so you'll publish unreleased or gated UI as GA. That blew up on the Surveys stack with Show survey, Translations, hosted canvas, and AI summaries. Treat facts as a coverage checklist and run a bounded recrawl of live source and published SDKs before writing.
 >
 > **Trace every claim all the way to the user-facing surface layer.** Don't project backend API models or raw ClickHouse DDL onto UI or SQL docs. Check the HogQL exposure schema (`posthog/hogql/database/schema/`), actual frontend component branches (including pagination caps, top-N limits, and conditional tabs hidden by small devbox data), and implementing lines rather than inventing rationales.
+>
+> **Defer REST API exacts to generated OpenAPI docs (`/docs/api/<product>`).** Don't hand-maintain endpoint, parameter, or limit tables in `surfaces/api.mdx`. Scope `surfaces/api.mdx` to auth, 2 to 3 copy-paste workflow examples, and non-obvious traps (or omit it), fix reference inaccuracies in `PostHog/posthog` serializers or `@extend_schema`, and check `/docs/api/<product>` indexing in `src/navs/index.js` (generated `/docs/api/*.md` routes still return `404` and need `llms.txt` markdown indexing for agents).
 
 ## 4. Docs mapping
 
