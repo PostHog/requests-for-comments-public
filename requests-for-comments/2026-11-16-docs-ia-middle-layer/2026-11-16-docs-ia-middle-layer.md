@@ -147,7 +147,7 @@ Derived knowledge sits in the middle. It's far smaller than raw source code, yet
 
 Edwin keeps talking about dewey decimal system and FAA manuals so I took some inspiration lol.
 
-Every atomic entry in derived knowledge gets a permanent, surface-scoped address called a knowledge code:
+Every atomic entry in derived knowledge gets a permanent, surface-scoped address called a knowledge code (see the [Glossary and code reference](glossary.md) for the full list of product codes, surfaces, leaf kinds, claim states, and metrics):
 
 ![Color-coded address anatomy: SV-API-F-0691](images/d2a-code-anatomy.png)
 
@@ -410,6 +410,7 @@ If maintenance stays cheap, Phase 2 integrates this data and claim tools into PR
 
 POC evidence lives in this folder. All six addendums test whether the concept is valuable, rather than whether it's production-ready:
 
+- [Glossary and code reference](glossary.md). Full lookup table of core terms, product codes, surfaces, leaf kinds (`P`, `F`, `PR`, `C`, `D`), claim states, lifecycle states, leaderboard metrics, and files for humans and agents.
 - [Addendum 1: Live skill tests on PostHog](addendum-01-live-skill-tests.md). Five blinded devbox runs from compiled skills only, screenshots, and the extractor gaps they exposed.
 - [Addendum 2: Live docs mapping and contradiction proof](addendum-02-docs-mapping-and-pins.md). 34-page `posthog.com` Surveys audit, surface scorecard, and all 17 confirmed contradictions with code pins.
 - [Addendum 3: Surveys knowledge codes, pins, and compiled skills](addendum-03-dewey-catalog-and-pipeline.md). Symbol pin summary, knowledge code counts, generated SDK support matrix, and all 15 compiled skills.
