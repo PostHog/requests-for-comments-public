@@ -1,6 +1,6 @@
 # Addendum 7: The `facts` CLI
 
-`facts` is the CLI passed into Knowledge Writer's Temporal worker. It checks code and doc drift, stages fact edits alongside docs PRs, and settles both lifecycles when a PR merges or closes.
+`facts` is the CLI passed into Knowledge Writer's Temporal worker and sandbox. An independent judge checks drift and evaluates claims before the writer sandbox runs, the writer stages fact edits into a local file keyed by run ID, and the Temporal server applies and settles them when the docs PR merges or closes.
 
 ```text
 facts --product <slug> [--json] <command> [args] [flags]
@@ -13,24 +13,35 @@ Pass global flags before any subcommand.
 | `--product <slug>` | Product scope (for example, `ai-observability`). Also reads `FACTS_PRODUCT`. |
 | `--json` | Prints structured JSON to `stdout` instead of human tables. Errors always go to `stderr`. |
 | `--stdin` | Accepts JSON input on `stdin` for multi-pin or batch writes (`propose`, `edit`, `bind`, `groom`). |
-| Exit codes | `0` ok, `1` check or validation failure (missing quote, bad state transition), `2` invalid flags. |
+| Exit codes | `0` ok, `1` check or validation failure (missing quote, symbol still exists, bad state transition), `2` invalid flags. |
+
+## Separation of duties
+
+Three actors invoke `facts`, and the writer sandbox never judges its own claims or pushes to GitHub.
+
+| Actor | Where it runs | Allowed commands | What it writes |
+|---|---|---|---|
+| **Judge** (`MergeCheckWorkflow`) | Temporal worker before writer launch | `check`, `query`, `impact`, `judge`, `groom` | Claim verdicts (`fresh`, `contradicted`) and cleared `recheck` MD5 bumps |
+| **Writer** (`ProcessTaskWorkflow`) | Read-only sandbox (no GitHub push token) | `query`, `impact`, `propose`, `edit`, `retire`, `bind`, `export` | Local staged file (`.git/facts-change.json`) uploaded as a run artifact |
+| **Server** (`PublishWorkflow`, `WriterPullRequestWorkflow`) | Temporal worker on PR open, merge, or close | `settle` | Validates staged file, binds `run_id` to PR number, and commits settled state to `context-mill` |
 
 ## Commands
 
 Every subcommand takes explicit flags and returns a deterministic JSON payload under `--json`.
 
-| Command | Required and key flags | `--json` output fields | When it runs |
-|---|---|---|---|
-| `facts check` | `[--repo <name>] [--commit <sha>] [--diff <patch>]` | `action`, `tipBumped`, `facts.{recheck,stale,gone,relocated}`, `claims.{stale,unverifiedHuman}`, `unmappedFiles` | Start of every Knowledge Writer or PR-check run |
-| `facts query <text>` | `[--surface <s...>] [--state <s...>] [--limit <n>]` | `matches[{code,state,surface,summary,flag,pins[]}]` | Before drafting fact or doc edits |
-| `facts impact <code...>` | One or more fact codes | `pages[{page,claims[{claimId,line,state,text,codes[]}]}]`, `seams[{product,code,summary}]` | After `check` or fact edits to find every affected docs page |
-| `facts propose` | `--pr <id> --surface <s> --summary <text> --pin <repo:path#sym> --quote <line> [--flag <f>]` | `code`, `state: "proposed"`, `pr`, `pins[{repo,path,symbol,commit,md5,quote}]` | PR adds outward behavior and opens a docs PR |
-| `facts edit <code>` | `--pr <id> [--summary <text>] [--pin <repo:path#sym> --quote <line>]` | `code`, `prevState`, `state: "updating"`, `pr`, `pins[]`, `affectedClaims[]` | `recheck` or `stale` fact needs an update with a docs PR |
-| `facts retire <code>` | `--reason <text> [--replaced-by <code>]` | `code`, `prevState`, `state: "retired"`, `replacedBy`, `unboundClaims[]` | Symbol or feature is deleted or replaced |
-| `facts bind <page>` | `(--line <n> \| --claim <id>) (--codes <c1,c2> \| --prose <ref>) [--pr <id>]` | `claimId`, `page`, `line`, `state`, `pendingPr`, `codes[]` | New or rewritten docs sentences need backing |
-| `facts judge <claim-id>` | `(--clear \| --contradicted) --reason <text>` | `claimId`, `page`, `prevState`, `state`, `reason` | Backing fact changed and agent checks doc accuracy |
-| `facts groom <claim-id>` | `(--clear \| --contradicted) --reason <text>` | `claimId`, `page`, `prevState`, `state`, `reason` | Human edits a docs page directly |
-| `facts settle <pr>` | `--merged \| --closed` | `pr`, `outcome`, `facts[{code,from,to}]`, `claims[{claimId,from,to}]`, `codeReferencedHash` | Docs PR merges or closes |
+| Command | Caller | Required and key flags | `--json` output fields | When it runs |
+|---|---|---|---|---|
+| `facts check` | Judge | `[--repo <name>] [--commit <sha>] [--diff <patch>]` | `action`, `tipBumped`, `facts.{recheck,stale,gone,relocated}`, `claims.{stale,unverifiedHuman}`, `unmappedFiles` | Start of every merge check or human docs PR check |
+| `facts query <text>` | Judge, Writer | `[--surface <s...>] [--state <s...>] [--limit <n>]` | `matches[{code,state,surface,summary,flag,pins[]}]` | Before judging claims or drafting fact edits |
+| `facts impact <code...>` | Judge, Writer | One or more fact codes | `pages[{page,claims[{claimId,line,state,text,codes[]}]}]`, `seams[{product,code,summary}]` | After `check` or fact edits to find every affected docs page |
+| `facts judge <claim-id>` | Judge | `(--clear \| --contradicted) --reason <text>` | `claimId`, `page`, `prevState`, `state`, `refreshedFacts[]`, `reason` | Backing fact changed and judge evaluates doc accuracy |
+| `facts groom <claim-id>` | Judge | `(--clear \| --contradicted) --reason <text>` | `claimId`, `page`, `prevState`, `state`, `reason` | Human edits a docs page directly |
+| `facts propose` | Writer | `--run <id> --surface <s> --summary <text> --pin <repo:path#sym> --quote <line> [--flag <f>]` | `code`, `state: "proposed"`, `runId`, `pins[{repo,path,symbol,commit,md5,quote}]` | PR adds outward behavior that needs docs |
+| `facts edit <code>` | Writer | `--run <id> [--summary <text>] [--pin <repo:path#sym> --quote <line>]` | `code`, `prevState`, `state: "updating"`, `runId`, `pins[]`, `affectedClaims[]` | `recheck` or `stale` fact needs an update with a docs PR |
+| `facts retire <code>` | Writer | `--reason <text> [--replaced-by <code>] [--run <id>] [--force]` | `code`, `prevState`, `state: "retired"`, `replacedBy`, `unboundClaims[]` | Pinned symbol is deleted (`gone`) or superseded |
+| `facts bind <page>` | Writer | `(--line <n> \| --claim <id>) (--codes <c1,c2> \| --prose <ref>) [--run <id>]` | `claimId`, `page`, `line`, `state`, `pendingRunId`, `codes[]` | New or rewritten docs sentences need backing |
+| `facts export` | Writer | `--run <id> --out <path>` | `runId`, `out`, `proposed[]`, `updating[]`, `retired[]`, `bindings[]` | End of writer sandbox run to emit `.git/facts-change.json` artifact |
+| `facts settle <run-id>` | Server | `--pr <number> (--merged \| --closed) --staged <path>` | `runId`, `pr`, `outcome`, `facts[{code,from,to}]`, `claims[{claimId,from,to}]`, `codeReferencedHash` | Docs PR merges or closes unmerged |
 
 ## Batch stdin payloads
 
@@ -38,26 +49,26 @@ Pass `--stdin` when a write spans multiple pins or claims.
 
 | Command | JSON payload on `stdin` |
 |---|---|
-| `facts propose --pr <id> --stdin` | `{ "facts": [{ "surface", "summary", "flag"?, "pins": [{ "repo", "path", "symbol", "quote" }] }] }` |
-| `facts edit --pr <id> --stdin` | `{ "edits": [{ "code", "summary"?, "pins"?: [{ "repo", "path", "symbol", "quote" }] }] }` |
-| `facts bind <page> [--pr <id>] --stdin` | `{ "bindings": [{ "line" \| "claimId", "codes"?: string[], "prose"?: string }] }` |
+| `facts propose --run <id> --stdin` | `{ "facts": [{ "surface", "summary", "flag"?, "pins": [{ "repo", "path", "symbol", "quote" }] }] }` |
+| `facts edit --run <id> --stdin` | `{ "edits": [{ "code", "summary"?, "pins"?: [{ "repo", "path", "symbol", "quote" }] }] }` |
+| `facts bind <page> [--run <id>] --stdin` | `{ "bindings": [{ "line" \| "claimId", "codes"?: string[], "prose"?: string }] }` |
 | `facts groom --stdin` | `{ "verdicts": [{ "claimId", "verdict": "clear" \| "contradicted", "reason" }] }` |
 
-## Validation rules
+## Validation and lifecycle rules
 
 Write commands reject invalid transitions before mutating state and return exit code `1`.
 
-| Command | Enforced check |
+| Rule | Enforced behavior |
 |---|---|
-| `facts check` | Returns `action: "noop"` for excluded paths or unreleased flags, `"tip_bump_only"` when only commits moved, or `"triage"` when drift exists. |
-| `facts propose`, `facts edit` | Every `--quote` must appear verbatim inside `--pin` at `HEAD`. `propose` mints strictly above all live and retired codes. |
-| `facts retire` | Accepts any non-retired state, writes a permanent tombstone, and resets bound `stale` claims to `unbound`. |
-| `facts bind` | Sets claim `fresh` immediately if all `--codes` are `fresh`, or holds it on `pendingPr` until `settle <pr> --merged`. |
-| `facts settle` | On `--merged`, promotes facts and claims to `fresh` and bumps `codeReferencedHash` last. On `--closed`, burns `proposed` codes to `retired` and reverts `updating` facts to `stale`. |
+| Run ID to PR binding | `propose`, `edit`, and `bind` take `--run <id>` (also `FACTS_RUN_ID`), because Knowledge Writer opens the GitHub PR only after the sandbox exits. `PublishWorkflow` stores `run_id -> pr` at publish and passes both to `facts settle <run-id> --pr <number>`. |
+| Staged artifact handoff | The sandbox never pushes to GitHub. `facts export --run <id> --out .git/facts-change.json` packages all staged mutations into one artifact that the Temporal server validates and applies on `settle`. |
+| `retire` symbol check and permanence | `retire <code>` verifies the pinned symbol is absent at `HEAD` and exits `1` if it still exists unless `--force` or `--replaced-by` is passed. Because the code is already deleted on `master`, a `gone` retirement stays `retired` even if a docs PR closes (any `--replaced-by` pointing to a burned `proposed` code on that run is cleared on `--closed`). |
+| `recheck` promotion on `judge --clear` | When `facts judge --clear` clears the last `stale` claim on a `recheck` fact (verbatim quote still matches at `HEAD`), the fact's pin MD5 and commit hash bump to `HEAD` and the fact returns to `fresh` with no summary edit and no docs PR. `stale` facts (quote missing) never auto-refresh. |
+| Monotonic codes and verbatim quotes | Every `--quote` on `propose` and `edit` must appear verbatim inside `--pin` at `HEAD`. `propose` mints strictly above all live and retired codes. On `settle --merged`, `codeReferencedHash` bumps last. On `settle --closed`, `proposed` codes burn to `retired` and `updating` facts revert to `stale`. |
 
 ## Fact lifecycle
 
-A fact changes state only together with the docs PR it supports, and retired codes are never reused.
+A fact's meaning changes only when its supporting docs PR merges, and retired codes are never reused.
 
 ![Fact lifecycle labeled with CLI commands](images/d7a-fact-lifecycle-cli.png)
 
@@ -65,18 +76,19 @@ Each transition fires from one CLI command.
 
 | From | To | Trigger | Command |
 |---|---|---|---|
-| (none) | `proposed` | Net-new code needs docs | `facts propose` |
-| `proposed` | `fresh` | Supporting docs PR merges | `facts settle <pr> --merged` |
-| `proposed` | `retired` | Supporting docs PR closes, code burned | `facts settle <pr> --closed` |
+| (none) | `proposed` | Net-new code needs docs | `facts propose --run <id>` |
+| `proposed` | `fresh` | Supporting docs PR merges | `facts settle <run-id> --pr <n> --merged --staged <file>` |
+| `proposed` | `retired` | Supporting docs PR closes, code burned | `facts settle <run-id> --pr <n> --closed --staged <file>` |
 | `fresh` | `fresh` | Commit moved, pin and MD5 still match | `facts check` |
 | `fresh` | `recheck` | Function MD5 changed, quote still present | `facts check` |
+| `recheck` | `fresh` | Judge clears last `stale` claim on that fact, pin MD5 bumped | `facts judge <claim-id> --clear` |
 | `fresh` | `stale` | Code changed, quote missing | `facts check` |
 | `fresh` | `gone` | Pinned symbol or file deleted | `facts check` |
 | `gone` | `fresh` | Moved symbol relocated in code | `facts check` |
-| `recheck`, `stale` | `updating` | Knowledge Writer stages fact edit with docs PR | `facts edit <code>` |
-| `updating` | `fresh` | Docs PR merges, referenced hash bumped last | `facts settle <pr> --merged` |
-| `updating` | `stale` | Docs PR closes unmerged, retry next run | `facts settle <pr> --closed` |
-| `gone` (or any state) | `retired` | Code deleted or superseded | `facts retire <code> [--replaced-by <code>]` |
+| `recheck`, `stale` | `updating` | Knowledge Writer stages fact edit for run | `facts edit <code> --run <id>` |
+| `updating` | `fresh` | Docs PR merges, referenced hash bumped last | `facts settle <run-id> --pr <n> --merged --staged <file>` |
+| `updating` | `stale` | Docs PR closes unmerged, retry next run | `facts settle <run-id> --pr <n> --closed --staged <file>` |
+| `gone` (or any state with `--force`) | `retired` | Code deleted or superseded | `facts retire <code> [--replaced-by <code>]` |
 
 ## Claim lifecycle
 
@@ -89,22 +101,23 @@ A claim is a checkable sentence on a docs page, while `structural` framing and `
 | From | To | Trigger | Command |
 |---|---|---|---|
 | `unbound` | `prose-backed` | Bound to spec text instead of code | `facts bind <page> --prose <ref>` |
-| `unbound` | `fresh` | Bound to an existing or newly merged fact | `facts bind <page> --codes <c>`, then `facts settle <pr> --merged` |
+| `unbound` | `fresh` | Bound to an existing or newly merged fact | `facts bind <page> --codes <c> --run <id>`, then `facts settle --merged` |
 | `prose-backed` | `fresh` | Matching code fact found | `facts bind <page> --codes <c>` |
 | `fresh` | `stale` | Backing fact moves to `recheck` or `stale` | `facts check` |
-| `stale` | `fresh` | Code change didn't break the sentence, or docs PR merges | `facts judge <claim-id> --clear` or `facts settle <pr> --merged` |
+| `stale` | `fresh` | Judge clears it, or docs PR merges with fact edit | `facts judge <claim-id> --clear` or `facts settle --merged` |
 | `stale` (or bound) | `contradicted` | Docs sentence contradicts current code | `facts judge <claim-id> --contradicted` |
 | `stale` | `unbound` | Backing fact retires | `facts retire <code>` |
 | `fresh` | `unverified_human` | Human edits the docs page | `facts check` |
 | `unverified_human` | `fresh` | Edited sentence matches pinned facts | `facts groom <claim-id> --clear` |
 | `unverified_human` | `contradicted` | Edited sentence contradicts pinned facts | `facts groom <claim-id> --contradicted` |
-| `contradicted` | `fresh` | Knowledge Writer docs PR merges | `facts settle <pr> --merged` |
+| `contradicted` | `fresh` | Knowledge Writer docs PR merges | `facts settle <run-id> --pr <n> --merged --staged <file>` |
 
 ## Examples
 
-**1. Internal refactor (no docs PR needed).** A function body changes (`recheck`), `check` surfaces one `stale` claim, and `judge --clear` restores it to `fresh` without opening a PR.
+**1. Internal refactor (Judge clears it, no writer sandbox or docs PR).** `check` flags `recheck` + one `stale` claim, and `judge --clear` clears the last claim and bumps `AIO-API-F-0018` back to `fresh`.
 
 ```bash
+# Judge (MergeCheckWorkflow):
 $ facts --product ai-observability --json check --repo posthog --commit 4317d9ad --diff pr.patch
 {
   "action": "triage",
@@ -127,13 +140,15 @@ $ facts --product ai-observability --json judge CLM-ai-obs-014 \
   "page": "contents/docs/ai-engineering/observability.mdx",
   "prevState": "stale",
   "state": "fresh",
+  "refreshedFacts": ["AIO-API-F-0018"],
   "reason": "Helper extraction only, accepted event properties did not change."
 }
 ```
 
-**2. Breaking limit change plus net-new behavior (docs PR opens and merges).** Knowledge Writer checks drift, inspects affected pages, updates the changed fact (`updating`), proposes a new fact (`proposed`), binds the edited doc lines, and settles on merge.
+**2. Breaking limit change plus net-new behavior (Judge flags, Writer stages by run ID, Server settles on merge).** The judge marks `CLM-ai-obs-003` `contradicted` and launches run `run-9f41a`. The writer stages edits into `.git/facts-change.json`, and the server opens PR `#23110` and applies the staged bundle on merge.
 
 ```bash
+# Judge (MergeCheckWorkflow):
 $ facts --product ai-observability --json check --repo posthog --commit 332cb4ac --diff pr.patch
 {
   "action": "triage",
@@ -166,34 +181,38 @@ $ facts --product ai-observability --json impact AIO-API-F-0042
 $ facts --product ai-observability --json judge CLM-ai-obs-003 \
     --contradicted \
     --reason "Default AI payload limit increased from 5 MB to 12 MB."
-{ "claimId": "CLM-ai-obs-003", "page": "contents/docs/ai-engineering/observability.mdx", "prevState": "stale", "state": "contradicted", "reason": "Default AI payload limit increased from 5 MB to 12 MB." }
+{ "claimId": "CLM-ai-obs-003", "page": "contents/docs/ai-engineering/observability.mdx", "prevState": "stale", "state": "contradicted", "refreshedFacts": [], "reason": "Default AI payload limit increased from 5 MB to 12 MB." }
 
+# Writer (ProcessTaskWorkflow sandbox, run_id=run-9f41a, read-only GitHub token):
 $ facts --product ai-observability --json edit AIO-API-F-0042 \
-    --pr 23110 \
+    --run run-9f41a \
     --summary "Caps default AI capture payload size at 12 MB." \
     --pin "posthog:rust/capture/src/ai_limits.rs#AI_MAX_BYTES" \
     --quote "pub const AI_MAX_BYTES: usize = 12_000_000;"
-{ "code": "AIO-API-F-0042", "prevState": "stale", "state": "updating", "pr": "23110", "affectedClaims": ["CLM-ai-obs-003"] }
+{ "code": "AIO-API-F-0042", "prevState": "stale", "state": "updating", "runId": "run-9f41a", "affectedClaims": ["CLM-ai-obs-003"] }
 
 $ facts --product ai-observability --json propose \
-    --pr 23110 \
+    --run run-9f41a \
     --surface api \
     --summary "Links an AI trace step span ID to its OpenTelemetry trace view." \
     --pin "posthog:products/ai_observability/backend/traces/otel_link.py#resolve_otel_link" \
     --quote "def resolve_otel_link(span_id: str) -> str | None:"
-{ "code": "AIO-API-F-0109", "state": "proposed", "pr": "23110", "pins": [{ "repo": "posthog", "path": "products/ai_observability/backend/traces/otel_link.py", "symbol": "resolve_otel_link", "commit": "332cb4ac", "md5": "8f12e9c1", "quote": "def resolve_otel_link(span_id: str) -> str | None:" }] }
+{ "code": "AIO-API-F-0109", "state": "proposed", "runId": "run-9f41a", "pins": [{ "repo": "posthog", "path": "products/ai_observability/backend/traces/otel_link.py", "symbol": "resolve_otel_link", "commit": "332cb4ac", "md5": "8f12e9c1", "quote": "def resolve_otel_link(span_id: str) -> str | None:" }] }
 
-# After Knowledge Writer updates observability.mdx on PR #23110:
 $ facts --product ai-observability --json bind contents/docs/ai-engineering/observability.mdx \
     --line 91 \
     --codes AIO-API-F-0109 \
-    --pr 23110
-{ "claimId": "CLM-ai-obs-049", "page": "contents/docs/ai-engineering/observability.mdx", "line": 91, "state": "unbound", "pendingPr": "23110", "codes": ["AIO-API-F-0109"] }
+    --run run-9f41a
+{ "claimId": "CLM-ai-obs-049", "page": "contents/docs/ai-engineering/observability.mdx", "line": 91, "state": "unbound", "pendingRunId": "run-9f41a", "codes": ["AIO-API-F-0109"] }
 
-# When docs PR #23110 merges:
-$ facts --product ai-observability --json settle 23110 --merged
+$ facts --product ai-observability --json export --run run-9f41a --out .git/facts-change.json
+{ "runId": "run-9f41a", "out": ".git/facts-change.json", "proposed": ["AIO-API-F-0109"], "updating": ["AIO-API-F-0042"], "retired": [], "bindings": ["CLM-ai-obs-049"] }
+
+# Server (WriterPullRequestWorkflow when docs PR #23110 merges):
+$ facts --product ai-observability --json settle run-9f41a --pr 23110 --merged --staged facts-change.json
 {
-  "pr": "23110",
+  "runId": "run-9f41a",
+  "pr": 23110,
   "outcome": "merged",
   "facts": [
     { "code": "AIO-API-F-0042", "from": "updating", "to": "fresh" },
@@ -207,11 +226,13 @@ $ facts --product ai-observability --json settle 23110 --merged
 }
 ```
 
-**3. Deleted code and a closed docs PR.** Retiring a deleted symbol unbinds its `stale` claims, and closing an unmerged docs PR burns `proposed` codes (`retired`) while resetting `updating` facts to `stale`.
+**3. Deleted code and a closed docs PR.** `retire` checks that the symbol is gone from code, unbinds its `stale` claims, and stays `retired` even if PR `#23110` closes unmerged (while `settle --closed` burns `proposed` codes and reverts `updating` facts to `stale`).
 
 ```bash
+# Writer (sandbox):
 $ facts --product ai-observability --json retire AIO-PY-F-0009 \
     --replaced-by AIO-API-F-0109 \
+    --run run-9f41a \
     --reason "Legacy tagger endpoint removed in favor of OTel link resolver."
 {
   "code": "AIO-PY-F-0009",
@@ -221,14 +242,16 @@ $ facts --product ai-observability --json retire AIO-PY-F-0009 \
   "unboundClaims": ["CLM-ai-obs-022"]
 }
 
-# If docs PR #23110 closes without merging:
-$ facts --product ai-observability --json settle 23110 --closed
+# Server (WriterPullRequestWorkflow if docs PR #23110 closes without merging):
+$ facts --product ai-observability --json settle run-9f41a --pr 23110 --closed --staged facts-change.json
 {
-  "pr": "23110",
+  "runId": "run-9f41a",
+  "pr": 23110,
   "outcome": "closed",
   "facts": [
     { "code": "AIO-API-F-0042", "from": "updating", "to": "stale" },
-    { "code": "AIO-API-F-0109", "from": "proposed", "to": "retired" }
+    { "code": "AIO-API-F-0109", "from": "proposed", "to": "retired" },
+    { "code": "AIO-PY-F-0009", "from": "gone", "to": "retired" }
   ],
   "claims": [
     { "claimId": "CLM-ai-obs-003", "from": "contradicted", "to": "stale" }
@@ -237,9 +260,10 @@ $ facts --product ai-observability --json settle 23110 --closed
 }
 ```
 
-**4. Human edits a docs page directly.** `check` flags edited claims as `unverified_human`, and `groom` either clears them or marks them `contradicted` for Knowledge Writer.
+**4. Human edits a docs page directly.** The judge runs `check` to flag edited claims as `unverified_human`, then runs `groom` to clear them or mark them `contradicted` for Knowledge Writer.
 
 ```bash
+# Judge (on posthog.com merge):
 $ facts --product ai-observability --json check --repo posthog.com --commit 7bc901e2
 {
   "action": "triage",
