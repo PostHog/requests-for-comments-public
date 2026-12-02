@@ -408,7 +408,7 @@ If maintenance stays cheap, Phase 2 integrates this data and claim tools into PR
 
 ## 11. POC addendums
 
-POC evidence lives in this folder. All six addendums test whether the concept is valuable, rather than whether it's production-ready:
+POC evidence and the Knowledge Writer CLI spec live in this folder. Addendums 1 to 6 test whether the concept is valuable, rather than whether it's production-ready:
 
 - [Glossary and code reference](glossary.md). Full lookup table of core terms, product codes, surfaces, leaf kinds (`P`, `F`, `PR`, `C`, `D`), claim states, lifecycle states, leaderboard metrics, and files for humans and agents.
 - [Addendum 1: Live skill tests on PostHog](addendum-01-live-skill-tests.md). Five blinded devbox runs from compiled skills only, screenshots, and the extractor gaps they exposed.
@@ -417,3 +417,4 @@ POC evidence lives in this folder. All six addendums test whether the concept is
 - [Addendum 4: Controlled `flash` A/B test and pointing-and-calling](addendum-04-flash-ab-and-pipeline.md). Scorecard and failure trace from the `flash` A/B audit, plus why structured checklists work for cheap models.
 - [Addendum 5: Two-arm PR maintenance replay (`mcp-analytics`)](addendum-05-claude-sdk-agent-repro.md). 8-week stateful replay (`50` code PRs + `3` human docs PRs) of a baseline agent vs a derived-knowledge agent with read/write tools, plus accuracy/drift charts and verbatim prompts.
 - [Addendum 6: How the PoC code works](addendum-06-poc-code-walkthrough.md). Plain-English walkthrough of the workflow engine, scoped MCP tools, and file layout across the 5-PR draft stack in `PostHog/context-mill` ([`#571`](https://github.com/PostHog/context-mill/pull/571) to [`#575`](https://github.com/PostHog/context-mill/pull/575)).
+- [Addendum 7: The `facts` CLI](addendum-07-facts-cli.md). Subcommand reference and CLI-labeled fact and claim lifecycle diagrams for Knowledge Writer.
